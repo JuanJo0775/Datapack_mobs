@@ -20,3 +20,27 @@
 /.claude/settings.json
 /.opencode/plugins/harness.js
 # <<< harness
+
+# Gradle
+.gradle/
+build/
+out/
+logs/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+*.ipr
+*.iws
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Env / secrets
+.env
+.env.local
