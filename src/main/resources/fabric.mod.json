@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "datapack_mobs",
+  "version": "1.0.0",
+  "name": "Datapack Mobs",
+  "description": "Mod de IA aliada para illagers en Minecraft 26.4.1",
+  "authors": ["JuanJo0775"],
+  "contact": {},
+  "license": "MIT",
+  "icon": "assets/datapack_mobs/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.datapackmobs.DatapackMobsMod"]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": "*"
+  },
+  "custom": {
+    "modmenu:api": true,
+    "modmenu:links": {
+      "datapack_mobs.discord": "https://discord.gg/datapack_mobs"
+    }
+  }
+}
