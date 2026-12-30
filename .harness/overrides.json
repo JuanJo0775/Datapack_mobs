@@ -1,0 +1,15 @@
+{
+  "commands": {
+    "build": "./gradlew build",
+    "test": "./gradlew test",
+    "clean": "./gradlew clean",
+    "verify": "node .harness/bin/harness.mjs verify",
+    "verify-full": "node .harness/bin/harness.mjs verify --full"
+  },
+  "buildCommand": "./gradlew build",
+  "testCommand": "./gradlew test",
+  "lintCommand": null,
+  "formatCommand": null,
+  "typecheckCommand": null,
+  "startCommand": null
+}
