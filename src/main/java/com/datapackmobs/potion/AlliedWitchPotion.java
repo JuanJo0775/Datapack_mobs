@@ -1,11 +1,17 @@
 package com.datapackmobs.potion;
 
+import net.minecraft.world.entity.LivingEntity;
+
 /**
  * Tabla de decisión de pociones para la Witch aliada.
  *
  * <p>Define qué poción usar según el tipo de objetivo y su condición.
- * Los no-muertos (undead) reciben daño de pociones de curación y se curan
- * con pociones de daño instantáneo.
+ * La Witch actúa como unidad de soporte:
+ * <ul>
+ *   <li>Curación (Regeneración) para aliados vivos dañados</li>
+ *   <li>Daño instantáneo contra enemigos vivos</li>
+ *   <li>Auto-curación cuando está dañada</li>
+ * </ul>
  */
 public enum AlliedWitchPotion {
 
@@ -15,14 +21,9 @@ public enum AlliedWitchPotion {
     HEAL_ALLY("minecraft:regeneration", false, true),
 
     /**
-     * Dañar a un enemigo no-muerto con curación (les hace daño).
+     * Dañar a un enemigo con daño instantáneo.
      */
-    HARM_UNDEAD_WITH_HEALING("minecraft:instant_health", true, true),
-
-    /**
-     * Dañar a un enemigo vivo con daño instantáneo.
-     */
-    HARM_LIVING_WITH_DAMAGE("minecraft:instant_damage", false, true),
+    HARM_WITH_DAMAGE("minecraft:instant_damage", false, true),
 
     /**
      * Auto-curación de la Witch.
@@ -30,21 +31,24 @@ public enum AlliedWitchPotion {
     SELF_HEAL("minecraft:regeneration", false, false);
 
     public final String potionId;
-    public final boolean targetsUndead;
     public final boolean isOffensive;
 
     AlliedWitchPotion(String pPotionId, boolean pTargetsUndead, boolean pOffensive) {
         this.potionId = pPotionId;
-        this.targetsUndead = pTargetsUndead;
         this.isOffensive = pOffensive;
     }
 
     /**
      * Decide si esta poción es apropiada para el objetivo dado.
-     * Esta implementación base devuelve true; las subclases o la lógica
-     * de la Witch refinaran la decisión basada en el tipo de entidad.
      */
-    public boolean isAppropriateFor(net.minecraft.world.entity.LivingEntity pTarget) {
+    public boolean isAppropriateFor(LivingEntity pTarget) {
         return true;
+    }
+
+    /**
+     * Determina si la poción es ofensiva (ataca) o defensiva (cura).
+     */
+    public boolean isOffensive() {
+        return isOffensive;
     }
 }

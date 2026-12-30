@@ -10,9 +10,9 @@ import net.minecraft.world.entity.monster.Monster;
  * <p>Define quiénes son considerados protegidos (no se les ataca) y
  * quiénes son considerados enemigos (se les ataca en Fase 1B).
  *
- * <p>Nota: se usa {@code instanceOf} con clases totalmente cualificadas
- * porque en Mojang mappings 26.1+ los campos estáticos de {@code EntityType}
- * (PLAYER, VILLAGER, etc.) no están expuestos como nombres de clase Java.
+ * <p>Nota: se usa {@code instanceOf} con nombres de clase Mojang porque en
+ * la versión 26.1+ no está ofuscado y los campos estáticos de {@code EntityType}
+ * no siempre están expuestos como nombres de clase Java directos.
  */
 public final class AlliedHostilityRules {
 
@@ -55,5 +55,13 @@ public final class AlliedHostilityRules {
     public static boolean isIndividualProvocation(LivingEntity pAttacker, LivingEntity pTarget) {
         return "minecraft:player".equals(pAttacker.getType().toString())
             && pTarget instanceof AlliedIllager;
+    }
+
+    /**
+     * Retorna true si dos entidades aliadas deben considerarse del mismo bando
+     * (no se deben atacar entre sí).
+     */
+    public static boolean areSameFaction(LivingEntity pA, LivingEntity pB) {
+        return pA instanceof AlliedIllager && pB instanceof AlliedIllager;
     }
 }

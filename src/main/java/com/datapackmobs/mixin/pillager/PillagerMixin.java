@@ -1,7 +1,6 @@
 package com.datapackmobs.mixin.pillager;
 
 import com.datapackmobs.goal.AlliedTargetGoal;
-import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.GoalSelector;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.illager.Pillager;
