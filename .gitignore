@@ -1,0 +1,22 @@
+# >>> harness (managed by harness init)
+.harness/profile.json
+.harness/verify.json
+.harness/task.md
+.harness/proposals/
+.harness/handoffs/
+.harness/review.diff
+/.harness/
+/.claude/skills/harness-start/SKILL.md
+/.claude/skills/harness-start/task-template.md
+/.claude/skills/harness-verify/SKILL.md
+/.claude/agents/harness-critic.md
+/.opencode/agents/harness-critic.md
+/.claude/agents/harness-researcher.md
+/.opencode/agents/harness-researcher.md
+/.claude/agents/harness-reviewer.md
+/.opencode/agents/harness-reviewer.md
+/AGENTS.md
+/CLAUDE.md
+/.claude/settings.json
+/.opencode/plugins/harness.js
+# <<< harness
