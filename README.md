@@ -39,10 +39,10 @@ desactivarlo.
 |------------|---------|
 | Minecraft | 26.4.1 |
 | Java (JDK) | 25 |
-| Gradle Wrapper | 9.8.0 |
+| Gradle Wrapper | 9.9.0 |
 | Fabric Loader | 0.20.1 |
 | Fabric API | 0.170.1+26.4.1 |
-| Fabric Loom | 1.19 |
+| Fabric Loom | 1.20.2 |
 
 ## Reglas del proyecto
 
