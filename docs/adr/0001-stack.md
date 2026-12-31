@@ -1,7 +1,7 @@
 # ADR 0001 — Stack de desarrollo: Java + Gradle + Fabric Loom
 
 ## Estado
-Aceptado (pendiente de OK de la persona)
+Aceptado
 
 ## Contexto
 El proyecto es un mod de Minecraft Java Edition 26.4.1 que altera el comportamiento de IA de entidades vanilla. El entorno de mods existente depende de Fabric. La especificación (docs) exige Fabric Loader y una versión compatible con 26.4.1.
