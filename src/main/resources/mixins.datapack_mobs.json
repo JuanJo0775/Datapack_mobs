@@ -1,0 +1,31 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.datapackmobs.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "MobAccessor",
+    "MobMixin",
+    "EntityMixin",
+    "pillager.PillagerMixin",
+    "vindicator.VindicatorMixin",
+    "evoker.EvokerMixin",
+    "witch.WitchMixin",
+    "ravager.RavagerMixin",
+    "vex.VexMixin",
+    "projectile.EvokerFangsMixin",
+    "golem.IronGolemMixin",
+    "golem.SnowGolemMixin",
+    "villager.VillagerHostilesSensorMixin",
+    "villager.VillagerHidingMixin",
+    "farmland.FarmlandBlockMixin",
+    "block.BellBlockMixin",
+    "item.InstrumentItemMixin",
+    "raid.mixin.RaidSpawnGroupMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "tickers": {},
+  "client": []
+}

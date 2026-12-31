@@ -1,0 +1,3 @@
+<accesswidener>
+    <access modifier="public" class="net.minecraft.world.entity.raid.Raid" method="spawnGroup net.minecraft.server.level.ServerLevel net.minecraft.core.BlockPos"/>
+</accesswidener>
