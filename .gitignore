@@ -24,5 +24,24 @@
 # Artefactos de build y ejecucion (Fabric/Gradle)
 .gradle/
 build/
+out/
 logs/
 run/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+*.ipr
+*.iws
+
+# SO
+.DS_Store
+Thumbs.db
+
+# Secretos (nunca al repo; .env.example si se permite)
+.env
+.env.local
