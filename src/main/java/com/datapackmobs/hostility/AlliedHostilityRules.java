@@ -2,6 +2,7 @@ package com.datapackmobs.hostility;
 
 import com.datapackmobs.AlliedUnit;
 import com.datapackmobs.defense.DefenseTags;
+import com.datapackmobs.raid.BaseRaiderMob;
 import java.util.Optional;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
@@ -67,8 +68,17 @@ public final class AlliedHostilityRules {
         if (!(pEntity instanceof Enemy)) {
             return false;
         }
-        // Todos los illagers aliados, Vexes aliados y la Witch/Ravager extienden Raider.
-        if (pEntity instanceof AlliedUnit || pEntity instanceof Raider) {
+        // Los illagers aliados, Vexes aliados y la Witch/Ravager aliada extienden Raider y no son hostiles.
+        if (pEntity instanceof AlliedUnit) {
+            return false;
+        }
+        // Los monstruos custom de incursion (BaseRaiderMob) son hostiles aunque extiendan Raider:
+        // deben ser objetivo valido de los defensores convocados (spec 14.9).
+        if (pEntity instanceof BaseRaiderMob) {
+            return true;
+        }
+        // El resto de Raiders vanilla (illagers no aliados) se excluyen: no son objetivo de defensores.
+        if (pEntity instanceof Raider) {
             return false;
         }
         // Los mobs neutrales solo atacan si se les provoca.

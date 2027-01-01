@@ -20,3 +20,9 @@
 /.claude/settings.json
 /.opencode/plugins/harness.js
 # <<< harness
+
+# Artefactos de build y ejecucion (Fabric/Gradle)
+.gradle/
+build/
+logs/
+run/

@@ -2007,5 +2007,207 @@ No se deben inventar APIs, métodos, identificadores, tags ni comportamientos. N
 
 --------------------------------------------------------------------------------
 
+# 15. Implementación: sustitución de oleadas de Raid por monstruos (Fase B)
+
+> Documenta **cómo está implementado** el mod para la Fase B (sustitución de las oleadas de
+> incursión). Los requisitos están en §14; aquí el detalle de arquitectura, clases, mixin,
+> composición, equipamiento, jockeys y movimiento. El comportamiento aliado/defensa ya está en §13.
+> Estado: implementado y compilando (`BUILD SUCCESSFUL`, 2027-01-01); refinando tras prueba en juego.
+
+## 15.1 Arquitectura general (Opción A, aprobada)
+
+Las criaturas de las oleadas NO son entidades vanilla (un `Zombie` o `Creeper` literal no puede
+entrar en `groupRaiderMap`, que es `Map<Integer, Set<Raider>>`, y `Raid.spawnGroup` hace
+`checkcast Raider`). Se usan **entidades custom que extienden `Raider`**, registradas como
+`EntityType<? extends Raider>`, instaladas con un **mixin sobre `Raid.spawnGroup`** que sustituye el
+`EntityType` que vanilla crea para cada `RaiderType`. El resto del sistema de incursión (activación,
+oleadas, conteo, bossbar, victoria/derrota, persistencia) es vanilla y no se toca.
+
+Flujo en ejecución:
+1. El jugador bebe una **botella ominosa** → efecto `BAD_OMEN` (100 min). Niveles I–V vía el
+   componente `ominous_bottle_amplifier` (0–4).
+2. Entrando en el radio de una **aldea** (POI) con dificultad ≠ Paz, `BAD_OMEN` se convierte en
+   `RAID_OMEN` (30 s).
+3. Al expirar `RAID_OMEN`, `Raids.createOrExtendRaid` crea/extiende la `Raid` y `Raid.absorbRaidOmen`
+   fija `raidOmenLevel += amplifier + 1` (clamp 0–5). Beber→primer mob ≈ 45 s.
+4. `Raid.tick` → `shouldSpawnGroup` → `Raid.spawnGroup(level, pos)` genera la oleada. El mixin
+   intercepta cada `EntityType.create(...)` y devuelve el monstruo custom correspondiente.
+5. Montura + jinete (si aplica) se añaden al final de la oleada (TAIL del mixin).
+
+## 15.2 Registro de entidades — `raid/ModEntities.java`
+
+Registra **12 `EntityType`** en `BuiltInRegistries.ENTITY_TYPE` (vía
+`Registry.register(BuiltInRegistries.ENTITY_TYPE, ResourceKey.create(Registries.ENTITY_TYPE, id), type)`)
+y sus atributos con `FabricDefaultAttributeRegistry.register(type, X.createAttributes())`. Todo en
+`ModInitializer.onInitialize` (antes de que `fabric-registry-sync-v0` congele los registros). IDs
+`datapack_mobs:<nombre>`:
+
+- Monstruos (categoría `MONSTER`): `zombie_like_raider`, `husk_like_raider`, `skeleton_like_raider`,
+  `creeper_like_raider`, `spider_like_raider`, `slime_like_raider`, `drowned_like_raider`.
+- Monturas: `chicken_mount_raider`, `sheep_mount_raider`, `zombie_horse_mount_raider`,
+  `skeleton_horse_mount_raider`, `camel_husk_mount_raider`.
+
+Dimensiones/`eyeHeight` replican a la entidad vanilla equivalente. Los IDs de `zombie_like_raider`,
+`skeleton_like_raider` y `drowned_like_raider` coinciden con el tag `minecraft:burn_in_daylight` (§15.6).
+
+## 15.3 Jerarquía de entidades
+
+```
+Raider (vanilla, abstracta)
+  └── BaseRaiderMob (abstracta, com.datapackmobs.raid)
+        ├── ZombieLikeRaider, HuskLikeRaider, SkeletonLikeRaider, CreeperLikeRaider,
+        │   SpiderLikeRaider, SlimeLikeRaider, DrownedLikeRaider        (raid/monster/)
+        └── BaseRaiderMount (abstracta, raid/mount/)
+              ├── ChickenMount, SheepMount, ZombieHorseMount,
+              └── SkeletonHorseMount, CamelHuskMount
+```
+
+`BaseRaiderMob` (extiende `Raider`):
+- `registerGoals()` **no** llama a `super.registerGoals()` (no hereda goals de Illager: estandarte de
+  líder, celebración, patrulla). Sí añade `PathfindToRaidGoal` (prio 3) y `AdvanceToRaidCenterGoal`
+  (prio 4) para que los mobs vayan hacia la incursión (§15.8).
+- `canBeLeader() = false` (no portan estandarte; conserva el flujo de raid).
+- `applyRaidBuffs(level, wave, isCaptain)` → `WaveEquipment.equipForWave(...)` (§15.6). Vanilla lo
+  llama desde `Raid.joinRaid` tras `finalizeSpawn`.
+- `getCelebrateSound()` → `SoundEvents.RAVAGER_CELEBRATE`.
+- Cada subclase aporta `createAttributes()` y sus goals/sonidos propios. `Raider` solo exige
+  `applyRaidBuffs` y `getCelebrateSound` (resueltos en `BaseRaiderMob`).
+
+Cada monstruo implementa la IA de su vanilla equivalente (cuerpo a cuerpo, arco, explosión, escalada,
+salto/contacto, tridente) sin heredar comportamiento de Illager.
+
+## 15.4 Mixin — `raid/mixin/RaidSpawnGroupMixin.java`
+
+`@Mixin(Raid.class)`, config propia `mixins.datapack_mobs.raid.json` (package
+`com.datapackmobs.raid.mixin`). No requiere AccessWidener (ASM resuelve miembros privados).
+
+`Raid.spawnGroup` contiene exactamente 4 invocaciones a `EntityType.create(Level, EntitySpawnReason)`
+(verificadas con `javap`), distinguibles por **ordinal**:
+- **ordinal 0**: creación principal de cada `RaiderType`. El mixin la redirige y devuelve el monstruo
+  custom de `RaidMobRegistry.getReplacement(...)`.
+- **ordinales 1–3**: jinetes del Ravager (Pillager/Evoker/Vindicator). El mixin los redirige a `null`
+  para **suprimir al jinete Illager vanilla** (los jockeys de la incursión son los regionales, §15.7).
+
+Además:
+- `@Inject HEAD`: captura `dm$wave = groupsSpawned + 1`, `dm$omenLevel = getRaidOmenLevel()` y
+  `dm$environment = BiomeRegion.classify(level, getCenter())` (punto estable, §15.5).
+- `@Inject TAIL`: llama a `JockeyMount.spawnWaveJockey(...)` (§15.7). En el TAIL `groupsSpawned` ya
+  está incrementado, así que `dm$wave == getGroupsSpawned()`.
+- Estado por instancia (`@Unique`), nunca estático (soporta varias raids simultáneas).
+- El handler del redirect usa `Level` (no `ServerLevel`) y retorno `Entity`, igual que la llamada
+  original (Mixin 0.8.7 valida la firma exacta).
+
+## 15.5 Composición por bioma y nivel de incursión
+
+- `RaidEnvironment` (record): `primary` (región), `nearWater`, `nearLava`. Agua/costa y lava son
+  **condiciones ambientales** que coexisten con el bioma principal (no son regiones).
+- `RegionType`: `DESERT`, `TEMPERATE`, `COLD` (la costa NO es región).
+- `BiomeRegion.classify(level, ref)`: clasifica el bioma por clave (`Biomes.DESERT`, etc.) con
+  respaldo por temperatura/precipitación; escanea agua (radio 16) y lava (radio 12) alrededor de una
+  referencia estable (el centro de la raid). Evita cambios inconsistentes en límites de bioma.
+- `RaidWaveComposition.pickReplacement(tipoVanilla, oleada, entorno, omenLevel, rng)`: mapea cada
+  `RaiderType` vanilla a un rol (RANGED/MELEE/CASTER/SUPPORT/HEAVY) y elige el monstruo custom por
+  región + rol + oleada + **nivel de omen** + RNG.
+  - **Variedad por omen (botella I–V)**: omen bajo → solo mobs nucleares de la región (zombi/husk/
+    esqueleto); araña/creeper exigen omen ≥ 2; slime exige omen ≥ 3; ahogados si hay agua cerca **o**
+    omen ≥ 4; con omen 5 hay probabilidad de **variedad cruzada** (la oleada toma la identidad de otra
+    región). Más inmersivo: a mayor nivel, más variaciones.
+  - Ajuste por etapa: creepers/slimes reducidos en oleadas 1–2; zombi/husk/esqueleto favorecidos.
+- `RaidMobRegistry.getReplacement(...)` es la fachada que usa el mixin.
+
+## 15.6 Equipamiento progresivo y protección solar — `WaveEquipment`
+
+`equipForWave(mob, level, wave)` (lo llama `applyRaidBuffs`):
+- Monturas, creepers, arañas y slimes **no** se equipan.
+- Progresión por etapa (oleada 1–2→1, 3–4→2, 5–6→3, 7+→4): armas (espada piedra→hierro; arco en
+  esqueletos; tridente en ahogados desde etapa 2) y armadura (cuero→cota de malla→hierro), sin
+  equipar a todos (probabilidades).
+- Encantamientos con el proveedor vanilla `VanillaEnchantmentProviders.MOB_SPAWN_EQUIPMENT` vía
+  `EnchantmentHelper.enchantItemFromProvider(...)` (solo encantamientos compatibles/útiles), con
+  probabilidad escalada por etapa × `DifficultyInstance.getSpecialMultiplier()`.
+- **Protección solar real**: los sensibles al sol (zombi/esqueleto/ahogado-like) llevan casco con alta
+  probabilidad (desierto 0.75, templado 0.9, frío 0.95, +0.05 por etapa). `Mob.burnUndead()` daña el
+  slot `HEAD` en vez de incendiar a la entidad. El **husk-like no** se equipa (no arde).
+- `canPickUpLoot` moderado (evita que recojan equipo mejor).
+- La quemadura la activa el tag `data/minecraft/tags/entity_type/burn_in_daylight.json` con
+  `zombie_like_raider`, `skeleton_like_raider`, `drowned_like_raider` (`Mob.aiStep` comprueba
+  `EntityTypeTags.BURN_IN_DAYLIGHT`; el tag se carga tras `onInitialize`, por eso resuelve los IDs).
+
+## 15.7 Jockeys y monturas — `JockeyMount`, `RideAlongGoal`, `BaseRaiderMount`
+
+`JockeyMount.spawnWaveJockey(level, raid, wave, pos, entorno, rng)` (TAIL del mixin):
+- Probabilidad de jockey por oleada (`0.18 + 0.04·oleada`, máx 0.5).
+- Combos por región: desierto → camel husk jockey (husk montado) / chicken / sheep; frío → caballo
+  esqueleto jockey / chicken / sheep; templado → caballo zombi / caballo esqueleto / chicken / sheep.
+  El chicken jockey sale en cualquier bioma; el sheep jockey (personalizado, no vanilla) con menor
+  probabilidad relativa.
+- Montura y jinete se crean como **dos `Raider` independientes** y se registran con
+  `raid.joinRaid(level, wave, ..., pos, false)` en la misma oleada (patrón vanilla del ravager). Luego
+  `rider.snapTo(pos)` y `rider.startRiding(mount, false, false)`.
+- Cuentan por separado en `groupRaiderMap`/`getTotalRaidersAlive()`; al morir uno, el otro sigue como
+  raider independiente (sin huérfanos). No se sobreescribe `die`/`remove`.
+
+`BaseRaiderMount` (extiende `BaseRaiderMob`): solo se desplaza, con `RideAlongGoal` (prio 0).
+`RideAlongGoal`: la montura persigue el objetivo del jinete; si el jinete no tiene objetivo y hay raid
+activa, conduce a la pareja hacia el centro de la incursión; si no, sigue la mirada del jinete.
+`getControllingPassenger()` devuelve al pasajero.
+
+## 15.8 Movimiento hacia la aldea
+
+La oleada spawnea a ~98 bloques del centro (`Raid.findRandomSpawnPos`). Para que los mobs lleguen:
+- `PathfindToRaidGoal` (vanilla, prio 3): los lleva hacia el centro mientras no tengan objetivo ni
+  estén en una aldea.
+- `AdvanceToRaidCenterGoal` (propio, prio 4): `PathfindToRaidGoal` se detiene al detectar `isVillage`
+  (borde de la aldea); este goal empuja al mob hasta el **centro** (a ≤ 8 bloques) o hasta que tenga
+  objetivo, para que persiga a aldeanos/defensores.
+- Al tener objetivo, mandan los goals de ataque/targeting de cada monstruo.
+
+## 15.9 Conteo, oleadas, victoria/derrota y persistencia
+
+- Ciclo vanilla íntegro: `spawnGroup` crea y registra; `joinRaid`/`addWaveMob` suman al
+  `groupRaiderMap` y a `totalHealth`; `Raid.tick` gestiona el cooldown entre oleadas,
+  `shouldSpawnGroup` (`raidCooldownTicks == 0 && (groupsSpawned < numGroups || bonus) &&
+  getTotalRaidersAlive() == 0`), `updateRaiders` (limpieza cada 20 ticks) y `updateBossbar`
+  (progreso = vida actual / `totalHealth`; muestra "raiders_remaining" si quedan ≤ 2).
+- El número de oleadas lo fija la dificultad (EASY 3 / NORMAL 5 / HARD 7) y `raidOmenLevel > 1` añade
+  una oleada bonus. Como nuestros monstruos sustituyen a los Illagers en **todas** las oleadas
+  (incluida la bonus), el escalado por nivel de botella se aplica solo.
+- `Raider.removeWhenFarAway`/`requiresCustomPersistence` (vanilla) conservan los mobs y su
+  persistencia al descargar/recargar chunks. La muerte notifica vía `Raider.die` → `removeFromRaid`.
+
+## 15.10 Aislamiento de Trials y coexistencia con la defensa
+
+- El mixin solo apunta a `Raid.spawnGroup`; sin referencias a TrialSpawner/OminousTrialSpawner/Trial
+  Chambers (verificado en bytecode). Trials intactos.
+- `AlliedHostilityRules.isHostileMonster` reconoce `BaseRaiderMob` como hostil válido (objetivo de los
+  defensores) sin volver hostiles a los Illagers aliados. La botella ominosa nunca invoca defensores;
+  defensa e incursión son independientes.
+
+## 15.11 Renderers (cliente)
+
+`com.datapackmobs.client.DatapackMobsClient` (ClientModInitializer) registra 12 renderers en
+`BuiltInClientRegistries.ENTITY_RENDERER`. Reutilizan modelos/render states/texturas vanilla (sin
+assets propios); las entidades custom no extienden las clases vanilla, por eso no se reutilizan los
+renderers vanilla (tipados a `Zombie`/`Chicken`/etc.).
+
+## 15.12 Archivos, compilación y prueba
+
+- Código: `src/main/java/com/datapackmobs/raid/**` (+ `client/**`). Recursos:
+  `mixins.datapack_mobs.raid.json`, `fabric.mod.json`, tag `burn_in_daylight.json`.
+- Compilar (lo hace JuanJo): `.\gradlew.bat --no-daemon clean build --console=plain`; JAR en
+  `build/libs/`. El agente NO lanza Gradle.
+- Probar: ver `HANDOFF-raid-fase-b.md` §10 (timing de la botella, biomas, jockeys, equipamiento,
+  aislamiento de Trials, coexistencia con defensa, persistencia).
+
+## 15.13 Estado y pendientes
+
+- Implementado y compilando; en refinamiento tras prueba en juego.
+- Ajustes recientes: movimiento hacia el centro (ya no se quedan en el borde), cascos solares con más
+  probabilidad, variedad por nivel de botella (I–V).
+- Pendiente: validación en juego de oleadas múltiple (progresión 1→2→…), bossbar (progreso y contador)
+  y balance de probabilidades.
+
+--------------------------------------------------------------------------------
+
 FIN DE LA ESPECIFICACIÓN
 

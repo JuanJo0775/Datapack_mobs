@@ -20,8 +20,7 @@
     "villager.VillagerHidingMixin",
     "farmland.FarmlandBlockMixin",
     "block.BellBlockMixin",
-    "item.InstrumentItemMixin",
-    "raid.mixin.RaidSpawnGroupMixin"
+    "item.InstrumentItemMixin"
   ],
   "injectors": {
     "defaultRequire": 1

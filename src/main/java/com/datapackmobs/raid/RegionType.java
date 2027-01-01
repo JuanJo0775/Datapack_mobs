@@ -1,19 +1,17 @@
 package com.datapackmobs.raid;
 
 /**
- * Clasificación estable de la región principal de una incursión.
+ * Región principal (bioma) de una incursión.
  *
- * <p>Esta clasificación se combina con condiciones ambientales adicionales
- * (cercanía al agua, costa, lava) que pueden coexistir con cualquier bioma
- * principal. No son mutuamente excluyentes.
+ * <p>La costa/agua y la proximidad a lava no forman parte de esta clasificación:
+ * son condiciones ambientales que se registran aparte en {@link RaidEnvironment}
+ * y pueden coexistir con cualquier bioma principal.
  */
 public enum RegionType {
-    /** Biomas desérticos y cálidos. */
+    /** Desiertos, badlands y sabanas/regiones cálidas. */
     DESERT,
-    /** Llanuras y regiones templadas. */
+    /** Llanuras, bosques y demás biomas templados. */
     TEMPERATE,
-    /** Biomas fríos y nevados. */
-    COLD,
-    /** Playas, costas y zonas acuáticas. */
-    COASTAL;
+    /** Taigas, biomas nevados y helados. */
+    COLD
 }

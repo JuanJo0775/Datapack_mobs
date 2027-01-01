@@ -34,6 +34,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.raid.Raid;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.golem.IronGolem;
 import net.minecraft.world.entity.animal.golem.SnowGolem;
@@ -103,6 +104,9 @@ public final class DefenseEventManager {
 
     private static final int MAX_TOTAL_SPAWNED = 20;
     private static final double RETREAT_DONE_DISTANCE = 32.0D;
+
+    /** Rango (al cuadrado, 96 bloques) para considerar que hay una incursión que retiene a los defensores. */
+    private static final int RAID_HOLD_RANGE_SQR = 9216;
     private static final double RESIDENT_GOLEM_CHECK_RADIUS = 40.0D;
 
     /** Cooldown entre rellenados manuales (campana o cuerno), en ticks. */
@@ -251,16 +255,15 @@ public final class DefenseEventManager {
             logDenied(pPlayer, pSource, "no se pudo encontrar sitio para convocar defensores");
             return false;
         }
-        // Suena el cuerno de raid como llamado a la defensa (como en las raids vanilla).
-        // Usamos la primera variante de cuerno de cabra con volumen alto para que se escuche bien.
-        net.minecraft.core.Holder<net.minecraft.sounds.SoundEvent> hornSound =
-            SoundEvents.GOAT_HORN_SOUND_VARIANTS.get(0);
+        // Llamado a la defensa: cuerno de raid (RAID_HORN), el sonido de cuerno icónico que sí
+        // se escucha bien (el de cabra resultaba flojo). Los defensores responden al llegar con
+        // su propio cuerno (ver spawnDefender).
         pLevel.playSound(
             null,
             center.getX() + 0.5D,
             center.getY() + 0.5D,
             center.getZ() + 0.5D,
-            hornSound,
+            SoundEvents.RAID_HORN,
             SoundSource.PLAYERS,
             2.0F,
             1.0F);
@@ -377,7 +380,10 @@ public final class DefenseEventManager {
             return ret;
         }
 
-        if (settlement == null || pNow - pEvent.startTime >= MAX_EVENT_DURATION_TICKS) {
+        // La duración máxima NO retira mientras haya una incursión activa cerca (los defensores
+        // se quedan hasta acabar la raid). Si no hay aldea, el evento sí termina.
+        if (settlement == null
+            || (pNow - pEvent.startTime >= MAX_EVENT_DURATION_TICKS && !isRaidActiveNear(pLevel, center))) {
             unmarkVillagersHiding(pLevel, pEvent);
             beginRetreat(pEvent, pNow, livingDefenders);
             updateBossBar(pLevel, pEvent, livingDefenders.size());
@@ -447,8 +453,9 @@ public final class DefenseEventManager {
             // Los aldeanos se quedan escondidos hasta que termine el evento completo
             // (después de los fuegos artificiales y la retirada), no salen aún.
         } else if (DefenseEventData.PHASE_VIGILANCE.equals(pEvent.phase)
-            && pNow - pEvent.phaseStartTime >= VIGILANCE_TICKS) {
-            // Los aldeanos siguen escondidos: solo comienza la retirada.
+            && pNow - pEvent.phaseStartTime >= VIGILANCE_TICKS
+            && !isRaidActiveNear(pLevel, center)) {
+            // Los aldeanos siguen escondidos: comienza la retirada solo si no hay raid activa.
             beginRetreat(pEvent, pNow, livingDefenders);
             updateBossBar(pLevel, pEvent, livingDefenders.size());
             return true;
@@ -652,6 +659,16 @@ public final class DefenseEventManager {
         return dirty;
     }
 
+    /**
+     * ¿Hay una incursión activa cerca del centro? Mientras exista, los defensores del
+     * asentamiento NO comienzan la retirada: se quedan hasta que la raid termine (la defensa
+     * y la incursión coexisten; los defensores no abandonan con raid activa).
+     */
+    private static boolean isRaidActiveNear(ServerLevel pLevel, BlockPos pCenter) {
+        Raid raid = pLevel.getRaids().getNearbyRaid(pCenter, RAID_HOLD_RANGE_SQR);
+        return raid != null && raid.isActive() && !raid.isOver();
+    }
+
     private static void beginRetreat(DefenseEvent pEvent, long pNow, List<Mob> pLivingDefenders) {
         pEvent.phase = DefenseEventData.PHASE_RETREAT;
         pEvent.phaseStartTime = pNow;
@@ -826,6 +843,10 @@ public final class DefenseEventManager {
         if (mob == null) {
             return null;
         }
+        // El defensor responde al llamado con el cuerno de raid al llegar (spec de sonido).
+        pLevel.playSound(
+            null, mob.getX(), mob.getY(), mob.getZ(),
+            SoundEvents.RAID_HORN, SoundSource.PLAYERS, 1.4F, 1.0F);
         mob.setPersistenceRequired();
         // Banner de capitán pillager (8 capas exactas) en etapa 2+:
         // 25% en etapa 2, 50% en etapa 3.
@@ -1095,67 +1116,51 @@ public final class DefenseEventManager {
         // Fuegos artificiales de victoria de raid: explosiones grandes con colores,
         // como cuando se gana una raid vanilla.
         ItemStack stack = new ItemStack(Items.FIREWORK_ROCKET);
-        stack.set(net.minecraft.core.component.DataComponents.FIREWORKS, createVictoryFireworks());
+        stack.set(net.minecraft.core.component.DataComponents.FIREWORKS, createVictoryFireworks(pLevel.getRandom()));
         FireworkRocketEntity firework = new FireworkRocketEntity(
             pLevel, pPos.x, pPos.y, pPos.z, stack);
         pLevel.addFreshEntity(firework);
     }
 
     /**
-     * Crea fuegos artificiales de victoria de raid: múltiples explosiones grandes
-     * con colores variados (rojo, blanco, azul, verde, amarillo, magenta, cyan,
-     * rosa, púrpura, naranja), con trail y twinkle, igual que cuando se gana
-     * una raid vanilla.
+     * Crea los fuegos artificiales de la retirada de los defensores: a veces un
+     * solo color (como los aldeanos vanilla al ganar una raid) y a veces una
+     * paleta curada de 2-3 colores que combinan bien entre si.
      */
-    private static Fireworks createVictoryFireworks() {
-        IntList red = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.RED));
-        IntList white = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.WHITE));
-        IntList blue = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.BLUE));
-        IntList green = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.GREEN));
-        IntList yellow = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.YELLOW));
-        IntList magenta = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.MAGENTA));
-        IntList cyan = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.CYAN));
-        IntList pink = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.PINK));
-        IntList purple = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.PURPLE));
-        IntList orange = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.ORANGE));
-        IntList brown = IntList.of(FireworkExplosion.defaultFireworkTint(DyeColor.BROWN));
-
+    private static Fireworks createVictoryFireworks(net.minecraft.util.RandomSource pRandom) {
+        // Mezcla de estilos de victoria: a veces un SOLO color, igual que los aldeanos
+        // vanilla al ganar una raid (CelebrateVillagersSurvivedRaid: forma BURST, vuelo
+        // 0-2, sin trail/twinkle); a veces una paleta curada de colores que combinan bien.
+        if (pRandom.nextBoolean()) {
+            DyeColor soloColor = net.minecraft.util.Util.getRandom(DyeColor.values(), pRandom);
+            IntList soloTint = IntList.of(FireworkExplosion.defaultFireworkTint(soloColor));
+            return new Fireworks(
+                (byte) pRandom.nextInt(3),
+                java.util.List.of(new FireworkExplosion(
+                    FireworkExplosion.Shape.BURST, soloTint, IntList.of(), false, false)));
+        }
+        // Paletas curadas: combinaciones de 2-3 colores que quedan bien juntos. Cada
+        // cohete suelta una explosion por color de la paleta (forma y efecto al azar).
+        DyeColor[][] palettes = {
+            {DyeColor.RED, DyeColor.ORANGE, DyeColor.YELLOW},      // amanecer
+            {DyeColor.BLUE, DyeColor.LIGHT_BLUE, DyeColor.CYAN},   // oceano
+            {DyeColor.LIME, DyeColor.GREEN, DyeColor.YELLOW},      // pradera
+            {DyeColor.MAGENTA, DyeColor.PINK, DyeColor.PURPLE},    // floral
+            {DyeColor.WHITE, DyeColor.LIGHT_GRAY, DyeColor.CYAN},  // hielo
+            {DyeColor.ORANGE, DyeColor.MAGENTA, DyeColor.CYAN},    // contraste vivo
+            {DyeColor.PINK, DyeColor.WHITE, DyeColor.LIGHT_BLUE},  // pastel
+        };
+        DyeColor[] palette = palettes[pRandom.nextInt(palettes.length)];
         java.util.List<FireworkExplosion> explosions = new java.util.ArrayList<>();
-        // Explosión grande roja con trail
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.LARGE_BALL, red, IntList.of(), true, false));
-        // Explosión grande blanca con twinkle
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.LARGE_BALL, white, IntList.of(), false, true));
-        // Explosión grande azul
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.LARGE_BALL, blue, IntList.of(), true, false));
-        // Explosión verde
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.SMALL_BALL, green, IntList.of(), true, true));
-        // Explosión amarilla
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.SMALL_BALL, yellow, IntList.of(), false, true));
-        // Explosión magenta
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.SMALL_BALL, magenta, IntList.of(), true, false));
-        // Explosión cyan
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.SMALL_BALL, cyan, IntList.of(), false, true));
-        // Explosión rosa
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.STAR, pink, IntList.of(), true, false));
-        // Explosión púrpura
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.STAR, purple, IntList.of(), false, true));
-        // Explosión naranja
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.BURST, orange, IntList.of(), true, false));
-        // Explosión marrón
-        explosions.add(new FireworkExplosion(
-            FireworkExplosion.Shape.BURST, brown, IntList.of(), false, true));
-
-        return new Fireworks(1, explosions);
+        for (DyeColor color : palette) {
+            IntList tint = IntList.of(FireworkExplosion.defaultFireworkTint(color));
+            FireworkExplosion.Shape shape = pRandom.nextBoolean()
+                ? FireworkExplosion.Shape.BURST
+                : FireworkExplosion.Shape.LARGE_BALL;
+            explosions.add(new FireworkExplosion(shape, tint, IntList.of(),
+                pRandom.nextBoolean(), pRandom.nextBoolean()));
+        }
+        return new Fireworks((byte) pRandom.nextInt(3), explosions);
     }
 
     /**

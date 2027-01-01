@@ -1,0 +1,17 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.datapackmobs.raid.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "mixins": [
+    "RaidSpawnGroupMixin",
+    "RaiderAlliedJoinMixin",
+    "RaidBossbarCountMixin",
+    "RaidHeroCreditMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "tickers": {},
+  "client": []
+}

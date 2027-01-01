@@ -10,10 +10,12 @@
   "icon": "assets/datapack_mobs/icon.png",
   "environment": "*",
   "entrypoints": {
-    "main": ["com.datapackmobs.DatapackMobsMod"]
+    "main": ["com.datapackmobs.DatapackMobsMod"],
+    "client": ["com.datapackmobs.client.DatapackMobsClient"]
   },
   "mixins": [
-    "mixins.datapack_mobs.json"
+    "mixins.datapack_mobs.json",
+    "mixins.datapack_mobs.raid.json"
   ],
   "depends": {
     "fabricloader": ">=0.20.1",
